@@ -1,0 +1,19 @@
+cities:
+  - name: Amman
+    latitude: 31.9539
+    longitude: 35.9106
+  - name: Irbid
+    latitude: 32.5556
+    longitude: 35.8500
+  - name: Zarqa
+    latitude: 32.0728
+    longitude: 36.0880
+  - name: Aqaba
+    latitude: 29.5267
+    longitude: 35.0078
+  - name: Madaba
+    latitude: 31.7196
+    longitude: 35.7936
+  - name: Salt
+    latitude: 32.0333
+    longitude: 35.7281
