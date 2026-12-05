@@ -52,6 +52,19 @@ def load_staging(csv_path: Path) -> int:
     return len(rows)
 
 
+def load_warehouse() -> int:
+    """Run the upsert SQL inside one transaction."""
+    sql = (ROOT / "sql" / "07_load_fact.sql").read_text(encoding="utf-8")
+    conn = get_connection()
+    try:
+        with conn:  # commit on success, rollback if anything fails
+            with conn.cursor() as cur:
+                cur.execute(sql)
+                return cur.rowcount
+    finally:
+        conn.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--run_date", default=date.today().isoformat(), help="YYYY-MM-DD")
@@ -61,6 +74,8 @@ def main():
     csv_path = ROOT / "data" / "processed" / f"{run_date}.csv"
     n = load_staging(csv_path)
     log.info("Loaded %d rows into staging.raw_hourly from %s", n, csv_path)
+    m = load_warehouse()
+    log.info("Upserted %d rows into warehouse.fact_hourly_conditions", m)
 
 
 if __name__ == "__main__":
