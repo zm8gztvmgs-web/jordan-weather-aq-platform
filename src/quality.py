@@ -59,17 +59,15 @@ def check_no_duplicates(cur, run_id):
 
 
 def check_freshness(cur, run_id):
-    """FR-Q5: newest observation should be at most 2 hours old (daily run)."""
+    """FR-Q5: newest observation (not in the future) should be at most 2 hours old."""
     value = scalar(cur, """
         SELECT COALESCE(EXTRACT(EPOCH FROM ((now() AT TIME ZONE 'UTC') - MAX(observed_at_utc))) / 3600, 9999)
-        FROM warehouse.fact_hourly_conditions""")
+        FROM warehouse.fact_hourly_conditions
+        WHERE observed_at_utc <= (now() AT TIME ZONE 'UTC')""")
     value = round(float(value), 1)
     return result("freshness_hours", "PASS" if value <= 2 else "WARN", value, 2, run_id)
 
-
 CHECKS = [check_row_count, check_no_null_keys, check_ranges, check_no_duplicates, check_freshness]
-
-
 def latest_run_id():
     conn = get_connection()
     try:
