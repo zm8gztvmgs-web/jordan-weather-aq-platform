@@ -9,17 +9,28 @@ from src.transform import ROOT, transform_day
 def _to_date(run_date: str):
     return datetime.strptime(run_date, "%Y-%m-%d").date()
 
+def _extract_all_cities(extract_function, run_date):
+    failures = []
+
+    for city in load_cities():
+        try:
+            extract_function(city, run_date)
+        except Exception as e:
+            failures.append(f"{city}: {e}")
+
+    if failures:
+        raise RuntimeError(
+            "Extraction failed for some cities:\n" + "\n".join(failures)
+        )
 
 def task_extract_weather(run_date: str):
     d = _to_date(run_date)
-    for city in load_cities():
-        extract_weather(city, d)
+    _extract_all_cities(extract_weather, d)
 
 
 def task_extract_air_quality(run_date: str):
     d = _to_date(run_date)
-    for city in load_cities():
-        extract_air_quality(city, d)
+    _extract_all_cities(extract_air_quality, d)
 
 
 def task_transform(run_date: str, run_id: str):

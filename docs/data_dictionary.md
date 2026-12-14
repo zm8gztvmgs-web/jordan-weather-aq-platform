@@ -55,8 +55,14 @@ pipeline_run_id. The table is truncated and reloaded on every run.
 | pipeline_run_id | TEXT | Run that was checked |
 
 ## Data quality rules
-- Critical (stop the pipeline): no_null_keys, no_duplicate_keys
-- Other checks: rows_per_city_min (24), values_in_range, freshness_hours (2)
+- `no_null_keys` (critical): no NULL city_name or observed_at_utc in `staging.raw_hourly`.
+  It is checked on staging because the fact table's primary key already prevents NULL keys there.
+- `no_duplicate_keys` (critical): no duplicate (city_name, observed_at_utc) in `staging.raw_hourly`,
+  for the same reason: the fact table's primary key already blocks duplicates.
+- `rows_per_city` (critical): every city in `config/cities.yaml` must have exactly 24 rows in the
+  fact table for the run. A city with no rows at all counts as 0, so it fails the check.
+- `values_in_range`: temperature, humidity, rain, wind and PM values must be plausible.
+- `freshness_hours`: hours since the newest real (not future) observation; WARN above 2 hours.
 ## PM2.5 threshold
 Reference value: 15 ug/m3 (24-hour average), from the WHO global air quality
 guidelines 2021.

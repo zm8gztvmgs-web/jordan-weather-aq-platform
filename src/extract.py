@@ -74,15 +74,54 @@ def extract_air_quality(city, run_date):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--run_date", default=date.today().isoformat(), help="YYYY-MM-DD")
+    parser.add_argument(
+        "--run_date",
+        default=date.today().isoformat(),
+        help="YYYY-MM-DD"
+    )
     args = parser.parse_args()
     run_date = datetime.strptime(args.run_date, "%Y-%m-%d").date()
 
-    for city in load_cities():
-        extract_weather(city, run_date)
-        extract_air_quality(city, run_date)
-    log.info("Done for %s", run_date)
+    cities = load_cities()
+    failures = []
 
+    for city in cities:
+        city_name = city["name"]
 
+        for source, extract_func in [
+            ("weather", extract_weather),
+            ("air_quality", extract_air_quality),
+        ]:
+            try:
+                extract_func(city, run_date)
+            except Exception as e:
+                log.exception(
+                    "%s failed for city %s: %s",
+                    source, city_name, e
+                )
+                failures.append({
+                    "city": city_name,
+                    "source": source,
+                    "error": str(e)
+                })
+
+    if failures:
+        log.error("Extraction completed with %d failures:", len(failures))
+        for failure in failures:
+            log.error(
+                "City=%s | Source=%s | Error=%s",
+                failure["city"],
+                failure["source"],
+                failure["error"]
+            )
+
+        raise RuntimeError(
+            f"Extraction failed for {len(failures)} city/source tasks"
+        )
+
+    log.info(
+        "Extraction completed successfully for all %d cities.",
+        len(cities)
+    )
 if __name__ == "__main__":
     main()

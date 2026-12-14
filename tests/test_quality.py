@@ -8,5 +8,5 @@ def test_result_has_expected_fields():
     assert r["pipeline_run_id"] == "run_1"
 
 
-def test_critical_checks_are_null_keys_and_duplicates():
-    assert CRITICAL == {"no_null_keys", "no_duplicate_keys"}
+def test_critical_checks_include_keys_and_row_counts():
+    assert CRITICAL == {"rows_per_city", "no_null_keys", "no_duplicate_keys"}

@@ -59,27 +59,79 @@ def read_json(path: Path) -> dict:
         return json.load(f)
 
 
+
 def transform_day(run_date: date, run_id: str) -> pd.DataFrame:
     frames = []
+    failures = []
+
     for city in load_cities():
-        name, lat, lon = city["name"], city["latitude"], city["longitude"]
-        w_path = ROOT / "data" / "raw" / "weather" / run_date.isoformat() / f"{name}.json"
-        a_path = ROOT / "data" / "raw" / "air_quality" / run_date.isoformat() / f"{name}.json"
+        name = city["name"]
+        lat = city["latitude"]
+        lon = city["longitude"]
 
-        weather = standardize(flatten_hourly(read_json(w_path), name, lat, lon))
-        aq = standardize(flatten_hourly(read_json(a_path), name, lat, lon))
-        aq = aq.drop(columns=["latitude", "longitude", "timezone"])
+        w_path = (
+            ROOT / "data" / "raw" / "weather"
+            / run_date.isoformat() / f"{name}.json"
+        )
+        a_path = (
+            ROOT / "data" / "raw" / "air_quality"
+            / run_date.isoformat() / f"{name}.json"
+        )
 
-        merged = weather.merge(aq, on=["city_name", "observed_at_utc"], how="outer")
-        merged["source_file"] = f"{w_path.relative_to(ROOT).as_posix()};{a_path.relative_to(ROOT).as_posix()}"
-        log.info("%s | %d rows", name, len(merged))
-        frames.append(merged)
+        try:
+            if not w_path.exists():
+                raise FileNotFoundError(f"Missing weather file: {w_path}")
+
+            if not a_path.exists():
+                raise FileNotFoundError(f"Missing air quality file: {a_path}")
+
+            weather = standardize(
+                flatten_hourly(read_json(w_path), name, lat, lon)
+            )
+
+            aq = standardize(
+                flatten_hourly(read_json(a_path), name, lat, lon)
+            )
+
+            aq = aq.drop(
+                columns=["latitude", "longitude", "timezone"]
+            )
+
+            merged = weather.merge(
+                aq,
+                on=["city_name", "observed_at_utc"],
+                how="outer",
+                validate="one_to_one"
+            )
+
+            merged["source_file"] = (
+                f"{w_path.relative_to(ROOT).as_posix()};"
+                f"{a_path.relative_to(ROOT).as_posix()}"
+            )
+
+            log.info("%s | %d rows", name, len(merged))
+            frames.append(merged)
+
+        except Exception as e:
+            log.exception("Transformation failed for city %s", name)
+            failures.append((name, str(e)))
+
+    if failures:
+        raise RuntimeError(
+            f"Transformation failed for these cities: {failures}"
+        )
+
+    if not frames:
+        raise RuntimeError("No city data was transformed.")
 
     df = pd.concat(frames, ignore_index=True)
-    df = drop_exact_duplicates(df)
+    check_duplicate_business_keys(df)
+
     df["ingested_at"] = datetime.now(timezone.utc).replace(tzinfo=None)
     df["pipeline_run_id"] = run_id
+
     return df
+
 
 
 def main():
@@ -102,3 +154,29 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+def check_duplicate_business_keys(df: pd.DataFrame) -> None:
+    """Detect repeated city-hour records before database constraints apply."""
+    duplicate_mask = df.duplicated(
+        subset=["city_name", "observed_at_utc"],
+        keep=False
+    )
+
+    duplicates = df.loc[
+        duplicate_mask,
+        ["city_name", "observed_at_utc"]
+    ]
+
+    if not duplicates.empty:
+        log.error(
+            "Found %d rows with duplicate city-hour keys:\n%s",
+            len(duplicates),
+            duplicates.head(20).to_string(index=False)
+        )
+
+        raise ValueError(
+            f"Found {len(duplicates)} rows with duplicate "
+            "city_name + observed_at_utc keys"
+        )
+
+    log.info("Duplicate business-key check passed.")
