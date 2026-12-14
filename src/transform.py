@@ -54,10 +54,27 @@ def drop_exact_duplicates(df: pd.DataFrame) -> pd.DataFrame:
     return df.drop_duplicates().reset_index(drop=True)
 
 
+def check_duplicate_business_keys(df: pd.DataFrame) -> None:
+    """Detect repeated city-hour records (same key, different values) before loading."""
+    duplicate_mask = df.duplicated(subset=["city_name", "observed_at_utc"], keep=False)
+    duplicates = df.loc[duplicate_mask, ["city_name", "observed_at_utc"]]
+
+    if not duplicates.empty:
+        log.error(
+            "Found %d rows with duplicate city-hour keys:\n%s",
+            len(duplicates),
+            duplicates.head(20).to_string(index=False),
+        )
+        raise ValueError(
+            f"Found {len(duplicates)} rows with duplicate city_name + observed_at_utc keys"
+        )
+
+    log.info("Duplicate business-key check passed.")
+
+
 def read_json(path: Path) -> dict:
     with open(path, encoding="utf-8") as f:
         return json.load(f)
-
 
 
 def transform_day(run_date: date, run_id: str) -> pd.DataFrame:
@@ -69,41 +86,29 @@ def transform_day(run_date: date, run_id: str) -> pd.DataFrame:
         lat = city["latitude"]
         lon = city["longitude"]
 
-        w_path = (
-            ROOT / "data" / "raw" / "weather"
-            / run_date.isoformat() / f"{name}.json"
-        )
-        a_path = (
-            ROOT / "data" / "raw" / "air_quality"
-            / run_date.isoformat() / f"{name}.json"
-        )
+        w_path = ROOT / "data" / "raw" / "weather" / run_date.isoformat() / f"{name}.json"
+        a_path = ROOT / "data" / "raw" / "air_quality" / run_date.isoformat() / f"{name}.json"
 
         try:
             if not w_path.exists():
                 raise FileNotFoundError(f"Missing weather file: {w_path}")
-
             if not a_path.exists():
                 raise FileNotFoundError(f"Missing air quality file: {a_path}")
 
-            weather = standardize(
-                flatten_hourly(read_json(w_path), name, lat, lon)
+            weather = drop_exact_duplicates(
+                standardize(flatten_hourly(read_json(w_path), name, lat, lon))
             )
-
-            aq = standardize(
-                flatten_hourly(read_json(a_path), name, lat, lon)
+            aq = drop_exact_duplicates(
+                standardize(flatten_hourly(read_json(a_path), name, lat, lon))
             )
-
-            aq = aq.drop(
-                columns=["latitude", "longitude", "timezone"]
-            )
+            aq = aq.drop(columns=["latitude", "longitude", "timezone"])
 
             merged = weather.merge(
                 aq,
                 on=["city_name", "observed_at_utc"],
                 how="outer",
-                validate="one_to_one"
+                validate="one_to_one",
             )
-
             merged["source_file"] = (
                 f"{w_path.relative_to(ROOT).as_posix()};"
                 f"{a_path.relative_to(ROOT).as_posix()}"
@@ -117,9 +122,7 @@ def transform_day(run_date: date, run_id: str) -> pd.DataFrame:
             failures.append((name, str(e)))
 
     if failures:
-        raise RuntimeError(
-            f"Transformation failed for these cities: {failures}"
-        )
+        raise RuntimeError(f"Transformation failed for these cities: {failures}")
 
     if not frames:
         raise RuntimeError("No city data was transformed.")
@@ -131,7 +134,6 @@ def transform_day(run_date: date, run_id: str) -> pd.DataFrame:
     df["pipeline_run_id"] = run_id
 
     return df
-
 
 
 def main():
@@ -154,29 +156,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-def check_duplicate_business_keys(df: pd.DataFrame) -> None:
-    """Detect repeated city-hour records before database constraints apply."""
-    duplicate_mask = df.duplicated(
-        subset=["city_name", "observed_at_utc"],
-        keep=False
-    )
-
-    duplicates = df.loc[
-        duplicate_mask,
-        ["city_name", "observed_at_utc"]
-    ]
-
-    if not duplicates.empty:
-        log.error(
-            "Found %d rows with duplicate city-hour keys:\n%s",
-            len(duplicates),
-            duplicates.head(20).to_string(index=False)
-        )
-
-        raise ValueError(
-            f"Found {len(duplicates)} rows with duplicate "
-            "city_name + observed_at_utc keys"
-        )
-
-    log.info("Duplicate business-key check passed.")

@@ -44,6 +44,11 @@ with DAG(
         python_callable=pipeline.task_load_staging,
         op_kwargs={"run_date": "{{ ds }}"},
     )
+    check_staging = PythonOperator(
+        task_id="check_staging",
+        python_callable=pipeline.task_check_staging,
+        op_kwargs={"run_id": "{{ run_id }}"},
+    )
     load_warehouse = PythonOperator(
         task_id="load_warehouse",
         python_callable=pipeline.task_load_warehouse,
@@ -54,4 +59,4 @@ with DAG(
         op_kwargs={"run_id": "{{ run_id }}"},
     )
 
-    [extract_weather, extract_aq] >> transform >> load_staging >> load_warehouse >> quality
+    [extract_weather, extract_aq] >> transform >> load_staging >> check_staging >> load_warehouse >> quality

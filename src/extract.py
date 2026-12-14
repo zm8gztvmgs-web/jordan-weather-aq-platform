@@ -22,7 +22,7 @@ def load_cities():
 
 
 def fetch_with_retry(url, params, max_attempts=3):
-    """Call the API; retry up to 3 times with exponential backoff (1s, 2s, 4s)."""
+    """Call the API; up to 3 attempts, waiting 1s then 2s between them (exponential backoff)."""
     for attempt in range(1, max_attempts + 1):
         try:
             response = requests.get(url, params=params, timeout=30)

@@ -1,4 +1,13 @@
 import pandas as pd
+import pandas as pd
+import pytest
+
+from src.transform import (
+    check_duplicate_business_keys,
+    drop_exact_duplicates,
+    flatten_hourly,
+    standardize,
+)
 
 from src.transform import flatten_hourly, standardize, drop_exact_duplicates
 
@@ -32,3 +41,13 @@ def test_exact_duplicates_are_removed():
     df = flatten_hourly(payload, "Amman", 31.9539, 35.9106)
     doubled = pd.concat([df, df], ignore_index=True)
     assert len(drop_exact_duplicates(doubled)) == len(df)
+
+def test_conflicting_duplicate_keys_raise_error():
+    t = pd.Timestamp("2026-12-01 00:00")
+    df = pd.DataFrame({
+        "city_name": ["Amman", "Amman"],
+        "observed_at_utc": [t, t],
+        "temperature_c": [9.1, 9.5],
+    })
+    with pytest.raises(ValueError):
+        check_duplicate_business_keys(df)
